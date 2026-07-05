@@ -1,0 +1,203 @@
+% !TEX root = FML2ILV_SamplePresentation_standalone.tex
+% Standalone sample project presentation for FML2ILV (IMC Krems, Spring 2026).
+% No dependency on FML2ILV_Header.tex or the Aalto Dictionary repo.
+% Compiles with `latexmk -pdf` against a standard TeX Live installation.
+
+\documentclass[12pt]{beamer}
+\usepackage{amsmath, amssymb}
+\usepackage{graphicx}
+\usetheme{default}
+\setbeamertemplate{navigation symbols}{}
+\setbeamertemplate{footline}[frame number]
+
+% ----------------------------------------------------------------------
+% Math macros (replacements for the ml_macros.tex entries used in this
+% deck; defined here so the file is self-contained).
+% ----------------------------------------------------------------------
+\providecommand{\defeq}{\mathrel{:=}}
+\newcommand{\nodeidx}{i}
+\newcommand{\nrnodes}{n}
+\newcommand{\iteridx}{t}
+\newcommand{\edges}{\mathcal{E}}
+\newcommand{\edgeweight}{A}
+\newcommand{\fixedpointop}{\mathcal{F}}
+\newcommand{\featuremtx}{\mathbf{X}}
+\newcommand{\labelvec}{\mathbf{y}}
+\newcommand{\truelabel}{y}
+\newcommand{\neighbourhood}[1]{\mathcal{N}^{(#1)}}
+\newcommand{\localparams}[1]{\mathbf{w}^{(#1)}}
+\newcommand{\localparamsiter}[2]{\mathbf{w}^{(#1,#2)}}
+\newcommand{\localdataset}[1]{\mathcal{D}^{(#1)}}
+\newcommand{\locallossfunc}[2]{L_{#1}\!\left(#2\right)}
+
+% ----------------------------------------------------------------------
+% Title block
+% ----------------------------------------------------------------------
+\title{Federated Learning for Short-Term Wind Speed Prediction Using FMI Weather Stations}
+
+\author{Rustam Shikhaliyev -- IMC Krems, Spring 2026}
+\date{06 June 2026}
+
+\begin{document}
+
+\begin{frame}
+\titlepage
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Problem and Dataset}
+
+\textbf{Goal}
+
+Predict wind speed one hour ahead.
+
+\vspace{0.3cm}
+
+\textbf{Dataset}
+
+\begin{itemize}
+\item FMI Open Data
+\item 1 Jan 2025 -- 1 Jan 2026
+\item Approximately 8,700 hourly observations per station
+\end{itemize}
+
+\textbf{Weather Stations}
+
+\begin{itemize}
+\item Helsinki Kaisaniemi
+\item Turku Airport
+\item Jyväskylä Airport
+\item Kuopio Airport
+\item Oulu Airport
+\end{itemize}
+
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Federated Learning Setup}
+
+\textbf{Features}
+
+\begin{itemize}
+\item Wind speed
+\item Temperature
+\item Relative humidity
+\item Air pressure
+\end{itemize}
+
+\textbf{Target}
+
+\[
+y_t = \text{WindSpeed}_{t+1}
+\]
+
+\vspace{0.3cm}
+
+\textbf{Systems Compared}
+
+\begin{enumerate}
+\item Local-only baseline
+\item Nearest-neighbour FL
+\item Fully-connected FL
+\end{enumerate}
+
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Methodology}
+
+\[
+\min
+\sum_i L_i(w_i)
++
+\alpha
+\sum_{(i,j)\in E}
+A_{ij}
+\|w_i-w_j\|_2^2
+\]
+
+\vspace{0.3cm}
+
+\begin{itemize}
+\item First term: local prediction accuracy
+\item Second term: similarity between neighbouring stations
+\item Ridge Regression
+\item Ridge parameter = 1.0
+\item FL mixing parameter = 0.05
+\item 5 communication rounds
+\item 70/15/15 train-validation-test split
+\end{itemize}
+
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Results}
+
+\begin{table}
+\centering
+\begin{tabular}{lc}
+\hline
+System & Test MSE \\
+\hline
+Local-only baseline & 0.3470 \\
+Nearest-neighbour FL & 0.3526 \\
+Fully-connected FL & 0.3529 \\
+\hline
+\end{tabular}
+\end{table}
+
+\vspace{0.3cm}
+
+\textbf{Finding}
+
+Local-only baseline achieved the lowest prediction error.
+
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Prediction Quality}
+
+\begin{center}
+\includegraphics[width=0.75\textwidth]{results/predicted_vs_actual_helsinki.png}
+\end{center}
+
+Most predictions lie close to the diagonal line, indicating good prediction quality.
+
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}{Conclusion}
+
+\begin{itemize}
+\item Wind speed prediction was successful.
+\item Local-only baseline achieved the best performance.
+\item Federated learning did not improve accuracy.
+\item Local weather patterns appear station-specific.
+\end{itemize}
+
+\vspace{0.3cm}
+
+\textbf{Future Work}
+
+\begin{itemize}
+\item More weather stations
+\item Alternative graph constructions
+\item Nonlinear models
+\end{itemize}
+
+\end{frame}
+
+%------------------------------------------------
+
+\begin{frame}
+\centering
+\Huge Questions?
+\end{frame}
+
+\end{document}

@@ -1,0 +1,13 @@
+round,system,mean_val_mse
+0,Nearest-neighbour FL,0.33387166210963726
+1,Nearest-neighbour FL,0.3344992105056841
+2,Nearest-neighbour FL,0.3354289844361025
+3,Nearest-neighbour FL,0.3365884728859929
+4,Nearest-neighbour FL,0.3379187021422887
+5,Nearest-neighbour FL,0.3393718597705427
+0,Fully-connected FL,0.33387166210963726
+1,Fully-connected FL,0.33461174598687154
+2,Fully-connected FL,0.3357205673050145
+3,Fully-connected FL,0.337119762981661
+4,Fully-connected FL,0.3387433644079293
+5,Fully-connected FL,0.34053600087778635

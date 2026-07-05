@@ -1,0 +1,225 @@
+% !TeX spellcheck = en_GB
+% Template for Federated Learning Course Project Report
+% Based on the ICASSP 2026 conference template (spconf.sty)
+
+\documentclass{article}
+\usepackage{spconf,amsmath,graphicx,hyperref}
+\usepackage{bm,amsfonts,amssymb,amsbsy}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{cleveref}
+\usepackage{algorithm, algorithmic}
+\usepackage{subcaption, adjustbox}
+\usepackage{listings}
+\usepackage{qrcode}
+
+\providecommand{\defeq}{\mathrel{:=}}
+
+% Minimalistic hint environment
+\newenvironment{hint}{%
+	\par\medskip\noindent
+	\begin{minipage}[t]{\dimexpr\columnwidth-8mm}%
+	\raggedright\itshape
+	\textbf{Hint (remove before submission):}\space
+}{%
+	\end{minipage}\par\medskip
+}
+
+% Title
+\title{Federated Learning for Short-Term Wind Speed Prediction Using FMI Weather Stations}
+\name{Rustam Shikhaliyev}
+\address{}
+
+\begin{document}
+
+\maketitle
+
+
+
+\begin{abstract}
+This project investigates federated learning (FL) for short-term wind speed prediction using weather observations from the Finnish Meteorological Institute (FMI). Each weather station is modelled as one node in a federated learning network. The objective is to predict wind speed one hour ahead using local meteorological measurements: wind speed, temperature, relative humidity, and air pressure. The learning problem is formulated using graph total variation minimization (GTVMin), which balances local prediction accuracy with similarity between neighbouring station models. Three systems are evaluated: a local-only baseline, a nearest-neighbour FL network, and a fully-connected FL network. The experiments compare these systems using chronological train, validation, and test splits and evaluate performance using mean squared error (MSE).
+\end{abstract}
+
+\begin{keywords}
+Federated learning, wind speed prediction, weather forecasting, graph total variation, FMI Open Data
+\end{keywords}
+
+\section{Introduction}
+\label{sec:intro}
+
+Short-term wind speed prediction is useful for weather forecasting, aviation, transport planning, and renewable energy applications. Weather measurements are naturally distributed across many stations, and each station observes local conditions that may differ from other regions. This makes wind speed prediction a suitable application for federated learning (FL), where each station can train a local model while still sharing information with neighbouring stations.
+
+In a centralized machine learning approach, all weather station data would be collected into one dataset and one global model would be trained. In contrast, FL keeps the data separated by station and trains local models that communicate through a network. This is useful when the data are geographically distributed and when local station behaviour should be preserved. Nearby weather stations may experience similar weather conditions, so collaboration between stations may improve prediction. However, wind speed can also be strongly local, especially because of differences in geography and station environment.
+
+This report is organized as follows. Section~\ref{sec:pf} formulates the wind speed prediction task and defines the FL network. Section~\ref{sec:meth} describes the GTVMin formulation, fixed-point iteration, and implementation. Section~\ref{sec:experiments} presents the numerical experiments and compares the tested systems. Section~\ref{sec:conclusion} summarizes the findings and limitations.
+
+\section{Problem Formulation}
+\label{sec:pf}
+
+The raw data source is FMI Open Data \cite{FMI}. Hourly weather observations were downloaded for the period from 1 January 2025 to 1 January 2026. Five weather stations were selected:
+\begin{itemize}
+    \item Helsinki Kaisaniemi,
+    \item Turku airport,
+    \item Jyväskylä airport AWOS,
+    \item Siilinjärvi Kuopio airport,
+    \item Oulu airport.
+\end{itemize}
+These stations were chosen because they provide hourly observations for the same variables and cover different geographic regions of Finland, from southern Finland to northern Finland. Each station is treated as one node in the FL network.
+
+For every station, the following measured variables were used: wind speed in m/s, average temperature in degrees Celsius, average relative humidity in percent, and average air pressure in hPa. A local data point at time $t$ is defined as
+\begin{equation}
+\bm{x}_t =
+\begin{bmatrix}
+\text{wind speed}_t &
+\text{humidity}_t &
+\text{temperature}_t &
+\text{air pressure}_t
+\end{bmatrix}^{T}.
+\end{equation}
+The label is the wind speed one hour later,
+\begin{equation}
+ y_t = \text{wind speed}_{t+1}.
+\end{equation}
+This makes the task a one-hour-ahead regression problem.
+
+At each node $i$, a linear regression model is trained:
+\begin{equation}
+ h^{(i)}(\bm{x}) = (\bm{w}^{(i)})^T \bm{x} + b^{(i)},
+\end{equation}
+where $\bm{w}^{(i)} \in \mathbb{R}^{4}$ and $b^{(i)} \in \mathbb{R}$ are the local model parameters. A linear model was selected because it is simple, interpretable, and suitable for a small course project. Ridge regression was used to add $\ell_2$ regularization and reduce overfitting.
+
+The local loss function is the mean squared error (MSE):
+\begin{equation}
+L_i(\bm{w}^{(i)},b^{(i)}) = \frac{1}{m_i}\sum_{r=1}^{m_i}
+\left(y_r^{(i)} - h^{(i)}(\bm{x}_r^{(i)})\right)^2,
+\end{equation}
+where $m_i$ is the number of training samples at station $i$. MSE was selected because wind speed prediction is a regression problem and larger prediction errors should be penalized more strongly.
+
+Three systems are compared. The local-only baseline trains one model per station without communication. The first FL system uses a nearest-neighbour graph with the chain
+\begin{equation}
+\text{Helsinki} \leftrightarrow \text{Turku} \leftrightarrow \text{Jyväskylä} \leftrightarrow \text{Kuopio} \leftrightarrow \text{Oulu}.
+\end{equation}
+The second FL system uses a fully-connected graph where every station is connected to every other station. For both FL graphs, the edge weight between stations $i$ and $j$ is
+\begin{equation}
+A_{i,j} = \frac{1}{d_{i,j}},
+\end{equation}
+where $d_{i,j}$ is the approximate geographic distance in kilometres between the two stations. This gives stronger weight to closer stations.
+The resulting dataset contains approximately 8,700 hourly observations per station, corresponding to one year of measurements.
+\section{Methodology}
+\label{sec:meth}
+
+The FL problem is formulated as graph total variation minimization:
+\begin{equation}
+\min_{\bm{w}^{(1)},\ldots,\bm{w}^{(n)}}
+\sum_{i=1}^{n} L_i(\bm{w}^{(i)})
++ \alpha \sum_{\{i,j\}\in \mathcal{E}}
+A_{i,j}\left\|\bm{w}^{(i)}-\bm{w}^{(j)}\right\|_2^2.
+\label{eq:gtvmin}
+\end{equation}
+The first term measures local prediction error. The second term is the graph total variation penalty and encourages neighbouring stations to learn similar model parameters. The regularization parameter $\alpha \geq 0$ controls the strength of collaboration.
+
+The variation measure used in this project is the squared Euclidean distance between parameter vectors:
+\begin{equation}
+ d(h^{(i)},h^{(j)}) = \left\|\bm{w}^{(i)}-\bm{w}^{(j)}\right\|_2^2.
+\end{equation}
+The intercepts are also averaged during the implementation, but the main GTVMin formulation is written for the coefficient vectors.
+
+Let $\mathcal{N}^{(i)}$ denote the neighbours of station $i$. The block-wise minimization operator is
+\begin{equation}
+F^{(i)}
+=
+\arg\min_{\bm{w}^{(i)}}
+\left(
+L_i(\bm{w}^{(i)})
++
+\alpha
+\sum_{j\in\mathcal{N}^{(i)}}
+A_{i,j}
+\left\|\bm{w}^{(i)}-\bm{w}^{(j)}\right\|_2^2
+\right).
+\label{eq:block}
+\end{equation}
+The corresponding fixed-point equation is
+\begin{equation}
+\bm{w}^{(i)} = F^{(i)}(\bm{w}^{(1)},\ldots,\bm{w}^{(n)}).
+\end{equation}
+The FL algorithm iterates this operator in synchronous communication rounds:
+\begin{equation}
+\bm{w}^{(i,t+1)} = F^{(i)}(\bm{w}^{(1,t)},\ldots,\bm{w}^{(n,t)}).
+\end{equation}
+All stations use the same round index $t$, so every station updates using the model parameters from the previous round.
+
+In the implementation, each local model is first trained with \texttt{Ridge} from \texttt{scikit-learn}. The constructor uses \texttt{Ridge(alpha=1.0)}, and the \texttt{.fit()} call receives the local training matrix $X_i$ and target vector $y_i$. Before training, the features are standardized separately at each station using only the station's training data. Validation and test data are transformed using the same station-specific scaler.
+
+After the local Ridge models are fitted, FL communication is implemented by moving every local parameter vector towards a weighted average of its neighbours. For station $i$, this update is
+\begin{equation}
+\bm{w}^{(i,t+1)} = (1-\alpha_{FL})\bm{w}^{(i,t)}
++ \alpha_{FL}
+\frac{\sum_{j\in\mathcal{N}^{(i)}} A_{i,j}\bm{w}^{(j,t)}}
+{\sum_{j\in\mathcal{N}^{(i)}} A_{i,j}}.
+\end{equation}
+The same update is applied to the intercept. This is a simple synchronous parameter-sharing implementation of the GTVMin idea. The local-only baseline corresponds to no communication between stations.
+
+The implementation settings are: Ridge regularization parameter $1.0$, FL mixing parameter $\alpha_{FL}=0.05$, number of FL rounds $5$, and random seed $42$. The local models are initialized by fitting Ridge regression on each station's local training data.
+
+\section{Numerical Experiments}
+\label{sec:experiments}
+
+The data were split chronologically because weather observations form a time series. For each station, the first $70\%$ of observations were used for training, the next $15\%$ for validation, and the final $15\%$ for testing. No shuffling was used. The performance metric is MSE on the one-hour-ahead wind speed prediction task.
+
+Table~\ref{tab:mse_results} shows the average train, validation, and test MSE across all five stations.
+
+\begin{table}[t]
+\centering
+\caption{Average prediction errors across all five weather stations.}
+\label{tab:mse_results}
+\small
+\begin{tabular}{lccc}
+\hline
+System & Train & Val. & Test \\
+\hline
+Local & 0.4322 & 0.3339 & 0.3470 \\
+NN-FL & 0.4359 & 0.3394 & 0.3526 \\
+Full-FL & 0.4369 & 0.3405 & 0.3529 \\
+\hline
+\end{tabular}
+\end{table}
+
+The local-only baseline achieved the lowest test MSE. The nearest-neighbour FL system increased the test MSE from $0.3470$ to $0.3526$, which is about $1.6\%$ worse than the baseline. The fully-connected FL system increased the test MSE to $0.3529$, about $1.7\%$ worse than the baseline. Therefore, the FL systems did not improve accuracy for this dataset and model.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.47\textwidth]{results/predicted_vs_actual_helsinki.png}
+\caption{Predicted versus actual wind speed for the Helsinki Kaisaniemi test set. Points close to the diagonal indicate accurate predictions.}
+\label{fig:scatter}
+\end{figure}
+
+Figure~\ref{fig:scatter} shows predicted versus actual wind speed for Helsinki Kaisaniemi. Most points are located near the diagonal, which indicates that the Ridge model captures the main short-term relationship between current observations and wind speed one hour later.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.47\textwidth]{results/validation_loss_curve.png}
+\caption{Mean validation MSE during FL communication rounds for the nearest-neighbour and fully-connected systems.}
+\label{fig:loss}
+\end{figure}
+
+Figure~\ref{fig:loss} shows the validation loss during FL rounds. The validation error increases as more parameter-sharing rounds are performed. This suggests that forcing station models to become more similar reduces the ability of each station to adapt to its own local wind-speed behaviour. In this experiment, the fully-connected graph performs slightly worse than the nearest-neighbour graph, which indicates that sharing with all stations is not necessarily better than sharing only with geographically related stations.
+
+
+\section{Conclusion}
+\label{sec:conclusion}
+
+This project studied federated learning for short-term wind speed prediction using hourly FMI weather station observations. Five weather stations were used as nodes in an FL network, and each station trained a Ridge regression model to predict wind speed one hour ahead.
+
+The experiments compared a local-only baseline, a nearest-neighbour FL graph, and a fully-connected FL graph. The local-only baseline achieved the best result with a test MSE of $0.3470$. The nearest-neighbour and fully-connected FL systems had slightly higher test errors of $0.3526$ and $0.3529$, respectively. These results suggest that local wind-speed patterns differ between stations and that parameter sharing can reduce local model specialization.
+
+A limitation of this project is that only five stations and a simple linear model were used. The graph was also based only on geographic distance, not on measured similarity between wind patterns. Future work could use more stations, tune the FL mixing parameter more carefully, construct edges using correlation between station time series, or use more flexible models such as random forests or neural networks.
+
+\begin{thebibliography}{9}
+\bibitem{Jung2025} A.~Jung, \textit{Federated Learning: From Theory to Practice}, Springer, 2026. Arxiv Preprint: \url{https://arxiv.org/abs/2505.19183}.
+\bibitem{Jung2022} A.~Jung, \textit{Machine Learning: The Basics}, Springer, 2022. Available via Aalto Library. Preprint: \url{https://github.com/alexjungaalto/MachineLearningTheBasics/}.
+\bibitem{AaltoDictML} A.~Jung (Editor), \textit{Aalto Dictionary of Machine Learning}, \url{https://aaltodictionaryofml.github.io/}, 2026.
+\bibitem{TufteVDQI} E.~R.~Tufte, \textit{The Visual Display of Quantitative Information}, 2nd edition, Graphics Press, 2001.
+\bibitem{FMI} Finnish Meteorological Institute, \textit{FMI Open Data}, \url{https://en.ilmatieteenlaitos.fi/open-data}, accessed 2026.
+\end{thebibliography}
+
+\end{document}
